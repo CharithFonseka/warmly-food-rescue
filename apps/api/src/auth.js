@@ -61,11 +61,15 @@ export async function redeemInvitation(db, token) {
     at, record.invitation_id, at
   );
   if (result.meta?.changes !== 1) return null;
+  return createSessionForUser(db, record.user_id);
+}
+
+export async function createSessionForUser(db, userId) {
   const sessionToken = randomToken();
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000).toISOString();
   await run(db,
     'INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)',
-    id(), record.user_id, await hashToken(sessionToken), expiresAt, at
+    id(), userId, await hashToken(sessionToken), expiresAt, nowIso()
   );
   return { sessionToken, expiresAt };
 }

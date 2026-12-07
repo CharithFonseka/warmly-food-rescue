@@ -1,5 +1,7 @@
 # Backend setup and credentials
 
+For the fictional judge demo, use [DEMO.md](DEMO.md). It needs no Cloudflare account or secret. The steps below are for the Cloudflare Worker development and deployment path.
+
 ## Prerequisites
 
 - Node.js 24 or later and npm.

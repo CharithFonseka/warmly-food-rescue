@@ -1,6 +1,6 @@
 # Warmly Food Rescue
 
-Warmly coordinates verified donors, community receiving organizations, and volunteer teams so untouched cooked surplus can be offered, collected, and recorded within a reviewed food-handling policy. The current implementation is the **backend foundation** for that system. It is not yet approved for live food operations.
+Warmly coordinates verified donors, community receiving organizations, and volunteer teams so untouched cooked surplus can be offered, collected, and recorded within a reviewed food-handling policy. The current implementation includes a **fictional-data judge demo** and the backend foundation for that system. It is not approved for live food operations.
 
 ## Repository layout
 
@@ -14,13 +14,14 @@ warmly-food-rescue/
 │   │   ├── .dev.vars.example  Local secret template
 │   │   └── wrangler.jsonc     Cloudflare bindings and scheduled expiry
 │   └── web/
-│       ├── public/            Future static assets
-│       └── src/               Future React app
+│       ├── public/assets/     Figma food photo and icons
+│       └── src/               React judge demo
 ├── packages/
 │   └── shared/src/            Future shared API contracts
 ├── docs/
 │   ├── SRS.md                 Working requirements draft
 │   ├── API.md                 Implemented API routes
+│   ├── DEMO.md                Demo runbook and scripted journey
 │   └── SETUP.md               Local and Cloudflare setup
 └── package.json
 ```
@@ -35,10 +36,22 @@ warmly-food-rescue/
 - Two-sided pickup confirmation, anchor receipt, discrepancy handling, stop route, and audit log.
 - Private R2 photo upload and download with size, type, and signature checks.
 - In-app notification records.
+- Demo-only role entry, fictional organizations and route estimates, and a local SQLite server for credential-free judging.
+
+## Run the demo
+
+Install dependencies with `npm install`. In two terminals at the repository root, run:
+
+```sh
+npm run dev:demo
+npm run dev:web
+```
+
+Open `http://127.0.0.1:5173`. Start as Dilan, create a fictional rescue, then switch to Mrs. Perera, Sachini, Dilan, and Mrs. Perera to finish the handover. The local demo saves its data under ignored `apps/api/.data/`; it does not require Cloudflare credentials. See the [demo runbook](docs/DEMO.md).
 
 ## Current limits
 
-The backend is ready for local development and a **fictional-data demo**. The React app, real SMS delivery and inbound replies, provider-backed route estimates, reviewed translations, photo AI, and an approved live-pilot food safety policy are still to be implemented. Do not switch to `APP_MODE=pilot` or use real food handovers until those requirements and a qualified local review are complete. The Safety Log records submitted and observed actions; it is not a food safety certificate.
+The React app is a functional **fictional-data demo**. Real SMS delivery and inbound replies, provider-backed route estimates, reviewed translations, photo AI, evaluator isolation, and an approved live-pilot food safety policy are still to be implemented. Do not switch to `APP_MODE=pilot` or use real food handovers until those requirements and a qualified local review are complete. The Safety Log records submitted and observed actions; it is not a food safety certificate.
 
 See [setup](docs/SETUP.md), [API routes](docs/API.md), and the [SRS](docs/SRS.md).
 

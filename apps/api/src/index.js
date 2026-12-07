@@ -1,5 +1,6 @@
 import { all, audit, first, id, nowIso, parseArray, run } from './db.js';
-import { bootstrapTokenMatches, clearSessionCookie, createInvitation, currentUser, redeemInvitation, requireRole, revokeSession, sessionCookie } from './auth.js';
+import { bootstrapTokenMatches, clearSessionCookie, createInvitation, createSessionForUser, currentUser, redeemInvitation, requireRole, revokeSession, sessionCookie } from './auth.js';
+import { DEMO_ACTORS, demoActor, ensureDemoActors } from './demo.js';
 import { ApiError, allowPreflight, assertOrigin, errorResponse, isoDate, json, positiveNumber, readJson, requiredString, stringArray, withCors } from './http.js';
 import { acceptAnchorOffer, acceptVolunteerOffer, canReadListing, confirmPickup, declineOffer, getListing, processDueOffers, publishListing, receiveListing, retryMatching, stopRescue } from './workflow.js';
 
@@ -49,6 +50,26 @@ async function handle(request, env) {
 
   if (path === '/api/health' && method === 'GET') {
     return json({ ok: true, service: 'warmly-api', mode: env.APP_MODE ?? 'demo' });
+  }
+
+  if (path === '/api/demo/actors' && method === 'GET') {
+    if (env.APP_MODE !== 'demo') throw new ApiError(404, 'NOT_FOUND', 'Demo access is disabled.');
+    return json({ actors: DEMO_ACTORS });
+  }
+  if (path === '/api/demo/login' && method === 'POST') {
+    if (env.APP_MODE !== 'demo') throw new ApiError(404, 'NOT_FOUND', 'Demo access is disabled.');
+    const body = await readJson(request);
+    if (!DEMO_ACTORS.some((actor) => actor.key === body.actor)) {
+      throw new ApiError(400, 'INVALID_ACTOR', 'Choose a demo role.');
+    }
+    await ensureDemoActors(env.DB, env.APP_MODE);
+    const existing = await currentUser(request, env);
+    if (existing) await revokeSession(env.DB, existing.session_id);
+    const user = await demoActor(env.DB, body.actor);
+    const session = await createSessionForUser(env.DB, user.id);
+    return json({ user: { id: user.id, role: user.role, displayName: user.display_name,
+      organizationId: user.organization_id }, expiresAt: session.expiresAt }, 200,
+    { 'set-cookie': sessionCookie(session.sessionToken, request) });
   }
 
   if (path === '/api/admin/bootstrap' && method === 'POST') {

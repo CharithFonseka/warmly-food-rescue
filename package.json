@@ -2,11 +2,21 @@
   "name": "warmly-food-rescue",
   "private": true,
   "type": "module",
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
     "test": "npm run test -w @warmly/api",
     "check": "npm run check -w @warmly/api",
     "dev:api": "npm run dev -w @warmly/api",
-    "deploy:api": "npm run deploy -w @warmly/api"
+    "dev:demo": "npm run demo -w @warmly/api",
+    "deploy:api": "npm run deploy -w @warmly/api",
+    "dev:web": "npm run dev -w @warmly/web",
+    "build:web": "npm run build -w @warmly/web"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261203.1": true
   }
 }

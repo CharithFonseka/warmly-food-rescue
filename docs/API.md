@@ -5,6 +5,8 @@ Base path: `/api`. JSON requests require `Content-Type: application/json`. Signe
 | Method | Route | Actor | Purpose |
 | --- | --- | --- | --- |
 | GET | `/health` | Public | Service status and mode |
+| GET | `/demo/actors` | Public in demo mode | List fictional demo roles |
+| POST | `/demo/login` | Public in demo mode | Enter as one fictional actor; sets session cookie |
 | POST | `/admin/bootstrap` | Bootstrap secret, first use | Create first admin and invitation |
 | POST | `/admin/recover` | Bootstrap secret | Reissue one admin invitation |
 | POST | `/auth/redeem` | Invitation holder | Create a session |
