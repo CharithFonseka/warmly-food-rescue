@@ -1,0 +1,12 @@
+{
+  "name": "warmly-food-rescue",
+  "private": true,
+  "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "test": "npm run test -w @warmly/api",
+    "check": "npm run check -w @warmly/api",
+    "dev:api": "npm run dev -w @warmly/api",
+    "deploy:api": "npm run deploy -w @warmly/api"
+  }
+}
