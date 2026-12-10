@@ -84,19 +84,24 @@ function WindowChip({ deadline, now }) {
   return <span className="window-chip"><Icon name="clock" size={16} />{remaining(deadline, now)}</span>;
 }
 
-function FoodHero({ dataSaver, deadline, now }) {
+function FoodHero({ dataSaver, deadline, now, photoId }) {
   return <div className={`food-hero ${dataSaver ? 'food-hero--text' : ''}`}>
-    {!dataSaver && <img src={foodImage} alt="Three fictional trays of rice, chicken curry, and dhal" />}
+    {!dataSaver && <img src={photoId ? `/api/photos/${photoId}` : foodImage}
+      alt={photoId ? 'Food photo uploaded by the donor for this rescue' : 'Fictional trays of rice, chicken curry, and dhal'} />}
     {dataSaver && <div className="food-hero__text">Rice · dhal · chicken curry</div>}
     {deadline && <div className="food-hero__chip"><WindowChip deadline={deadline} now={now} /></div>}
   </div>;
 }
 
-function Progress({ status }) {
-  const current = Math.max(0, stages.findIndex((stage) => stage.statuses.includes(status)));
+function Progress({ status, events = [] }) {
+  const stopped = status === 'incident' || status === 'expired';
+  const lastStop = stopped ? [...events].reverse().find((event) => event.to_status === status) : null;
+  const effectiveStatus = lastStop?.from_status ?? (stopped ? 'eligible' : status);
+  const current = Math.max(0, stages.findIndex((stage) => stage.statuses.includes(effectiveStatus)));
   return <ol className="progress" aria-label="Rescue progress">
-    {stages.map((stage, index) => <li key={stage.label} className={index <= current ? 'progress__done' : ''}>
-      <span className="progress__dot">{index < current ? '✓' : index + 1}</span><span>{stage.label}</span>
+    {stages.map((stage, index) => <li key={stage.label} className={stopped && index === 4 ? 'progress__stopped' : index <= current ? 'progress__done' : ''}>
+      <span className="progress__dot">{stopped && index === 4 ? '!' : index < current ? '✓' : index + 1}</span>
+      <span>{stopped && index === 4 ? status === 'incident' ? 'Stopped for review' : 'Safe window ended' : stage.label}</span>
     </li>)}
   </ol>;
 }
@@ -179,9 +184,9 @@ function DonorForm({ busy, onSubmit, onCancel, dataSaver, existingDraft }) {
   </form>;
 }
 
-function RescueCard({ listing, now, dataSaver }) {
+function RescueCard({ listing, now, dataSaver, photoId }) {
   return <section className="card rescue-card">
-    <FoodHero dataSaver={dataSaver} deadline={listing.deadline_at} now={now} />
+    <FoodHero dataSaver={dataSaver} deadline={listing.deadline_at} now={now} photoId={photoId} />
     <div className="rescue-card__body"><h2>{listing.portions} portions of {listing.title.toLowerCase()}</h2>
       <p>Kollupitiya Hotel → Sarana Elders’ Home</p>
       <div className="route"><div><span className="route__dot route__dot--pickup" /><strong>Pickup · {listing.pickup_note || 'hotel kitchen'}</strong><span>Hotel</span></div>
@@ -192,19 +197,53 @@ function RescueCard({ listing, now, dataSaver }) {
   </section>;
 }
 
-function OfferPanel({ offer, kind, busy, onAccept, onDecline }) {
+function OfferPanel({ offer, kind, busy, onAccept, onDecline, now }) {
   let ranking = [];
   try { ranking = JSON.parse(offer.explanation_json); } catch { /* stored explanation is optional to display */ }
   const winner = ranking.find((candidate) => candidate.eligible && (candidate.organizationId === offer.target_organization_id || candidate.userId === offer.target_user_id));
+  const expiresIn = Math.max(0, Math.ceil((new Date(offer.expires_at).getTime() - now) / 60_000));
+  const expired = expiresIn === 0;
   return <section className="offer-panel">
     <span className="eyebrow">{kind === 'anchor' ? 'SARANA · RECEIVING OFFER' : 'TUESDAY NIGHT SQUAD · TONIGHT’S OFFER'}</span>
     <h2>{kind === 'anchor' ? 'Can you receive this food?' : 'One rescue on your way home'}</h2>
     <p>{kind === 'anchor' ? 'Capacity and dietary constraints passed the demo rules.' : 'Take the batch with Ishara before the safe window closes.'}</p>
+    <p className="offer-expiry">{expired ? 'This offer has expired. Refresh to see the next match.' : `Respond within ${expiresIn} minute${expiresIn === 1 ? '' : 's'}.`}</p>
     <div className="match-reason"><small>Why this match</small><span>{kind === 'anchor'
       ? `Your receiving profile fits ${winner?.travelMinutes ?? 'the'} minute route and this batch’s dietary tags.`
       : `Your paired squad is available. The saved route estimate and deadline passed the hard checks.`}</span></div>
-    <div className="action-row"><Button kind="secondary" disabled={busy} onClick={onDecline}>Skip</Button><Button disabled={busy} onClick={onAccept}>{kind === 'anchor' ? 'Accept for Sarana' : 'Take it with Ishara'}</Button></div>
+    <div className="action-row"><Button kind="secondary" disabled={busy || expired} onClick={onDecline}>Skip</Button><Button disabled={busy || expired} onClick={onAccept}>{kind === 'anchor' ? 'Accept for Sarana' : 'Take it with Ishara'}</Button></div>
   </section>;
+}
+
+function StopPanel({ busy, onStop }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  if (!open) return <Button kind="danger" disabled={busy} onClick={() => setOpen(true)}>Stop safely</Button>;
+  return <section className="card stop-panel"><h2>Stop this rescue safely</h2>
+    <p>The listing will be marked for coordinator review. Tell the team what happened.</p>
+    <label>Reason<textarea value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)}
+      placeholder="Example: seal broken at pickup" /></label>
+    <div className="action-row"><Button kind="secondary" disabled={busy} onClick={() => setOpen(false)}>Keep going</Button>
+      <Button kind="danger" disabled={busy || !reason.trim()} onClick={() => onStop(reason.trim())}>Record safe stop</Button></div>
+  </section>;
+}
+
+function StatusGuidance({ actor, listing, handover }) {
+  const status = listing.status;
+  let message = '';
+  if (status === 'anchor_offered') message = actor === 'donor' ? 'Sarana has a time-limited offer. Switch roles to see its decision.' : 'The receiving organization is reviewing this batch.';
+  if (status === 'volunteer_offered') message = actor === 'anchor' ? 'Your capacity is reserved while Sachini and Ishara review the offer.' : 'The paired volunteer squad is checking its route.';
+  if (status === 'pickup_pending') {
+    if (actor === 'donor') message = handover?.donor_confirmed_at ? 'Your handover is recorded. The volunteer confirmation is still needed.' : 'Confirm only after you physically hand the sealed trays to the volunteer.';
+    else if (actor === 'volunteer') message = handover?.volunteer_confirmed_at ? 'Your pickup is recorded. The donor confirmation is still needed.' : 'Confirm only after you collect the sealed trays and check the batch details.';
+    else message = 'Both donor and volunteer must confirm before this rescue moves to transit.';
+  }
+  if (status === 'in_transit') message = actor === 'anchor' ? 'Check the arriving quantity, then record what you did with it.' : 'The batch is on its way. Sarana must record receipt before the window closes.';
+  if (status === 'closed') message = 'All handover actions are recorded. Open the Safety Log to inspect the timeline.';
+  if (status === 'incident') message = 'This rescue stopped. Do not continue the handover. Review the Safety Log.';
+  if (status === 'expired') message = 'The demo safety window ended. Do not continue this handover.';
+  if (status === 'eligible') message = 'No eligible match is available yet. The coordinator can retry matching while the window remains open.';
+  return message ? <div className="status-guidance" role="status"><Icon name="shield" /><span>{message}</span></div> : null;
 }
 
 function ReceiptForm({ listing, busy, onSubmit }) {
@@ -254,8 +293,11 @@ export default function App() {
   const [offers, setOffers] = useState([]);
   const [listingId, setListingId] = useState(localStorage.getItem('warmly-demo-listing'));
   const [log, setLog] = useState(null);
+  const [photoId, setPhotoId] = useState(null);
   const [screen, setScreen] = useState('journey');
   const [showForm, setShowForm] = useState(false);
+  const [editingDraftId, setEditingDraftId] = useState(null);
+  const [uploadedPhotoForDraft, setUploadedPhotoForDraft] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -276,9 +318,12 @@ export default function App() {
     setListingId(selected?.id ?? null);
     if (selected) {
       localStorage.setItem('warmly-demo-listing', selected.id);
-      const result = await api(`/listings/${selected.id}/log`);
+      const [result, photoList] = await Promise.all([
+        api(`/listings/${selected.id}/log`), api(`/listings/${selected.id}/photos`)
+      ]);
       setLog(result);
-    } else setLog(null);
+      setPhotoId(photoList.photos?.[0]?.id ?? null);
+    } else { setLog(null); setPhotoId(null); }
   }, []);
 
   useEffect(() => {
@@ -306,7 +351,7 @@ export default function App() {
   const offer = offers.find((item) => item.listing_id === selected?.id) ?? offers[0] ?? null;
 
   async function switchActor(key) {
-    setBusy(true); setError(''); setNotice(''); setScreen('journey'); setShowForm(false);
+    setBusy(true); setError(''); setNotice(''); setScreen('journey'); setShowForm(false); setEditingDraftId(null); setUploadedPhotoForDraft(null);
     try { await api('/demo/login', { method: 'POST', body: { actor: key } }); setActor(key); await loadData(key); }
     catch (err) { setError(err.message); }
     finally { setBusy(false); }
@@ -321,18 +366,23 @@ export default function App() {
 
   async function createRescue(draft, photo) {
     await perform(async () => {
-      const currentDraftId = selected?.status === 'draft' && !showForm ? selected.id : null;
+      const currentDraftId = editingDraftId ?? (selected?.status === 'draft' && !showForm ? selected.id : null);
       const created = currentDraftId
         ? await api(`/listings/${currentDraftId}`, { method: 'PATCH', body: draft })
         : await api('/listings', { method: 'POST', body: draft });
+      setEditingDraftId(created.listingId);
       localStorage.setItem('warmly-demo-listing', created.listingId);
-      if (photo) {
+      const photoKey = photo ? `${created.listingId}:${photo.name}:${photo.size}:${photo.lastModified}` : null;
+      if (photo && uploadedPhotoForDraft !== photoKey) {
         const upload = await fetch(`/api/listings/${created.listingId}/photos`, { method: 'POST', credentials: 'include',
           headers: { 'content-type': photo.type }, body: photo });
         if (!upload.ok) { const payload = await upload.json(); throw new Error(payload.error?.message ?? 'Photo upload failed.'); }
+        setUploadedPhotoForDraft(photoKey);
       }
       await api(`/listings/${created.listingId}/publish`, { method: 'POST' });
       setShowForm(false);
+      setEditingDraftId(null);
+      setUploadedPhotoForDraft(null);
     }, 'Safety checks passed. Matching has started.');
   }
 
@@ -348,8 +398,9 @@ export default function App() {
     return <div className="journey">
       <div className="greeting"><span className="eyebrow">{actor === 'volunteer' ? 'GOOD EVENING, SACHINI' : actor === 'anchor' ? 'HELLO, MRS. PERERA' : actor === 'coordinator' ? 'COORDINATOR VIEW' : 'KITCHEN UPDATE'}</span>
         <h1>{actor === 'volunteer' && offer ? 'One rescue on your way home' : titleForStatus(selected.status)}</h1></div>
-      <RescueCard listing={{ ...selected, allergens: JSON.parse(selected.allergens_json ?? '[]') }} now={now} dataSaver={dataSaver} />
-      {offer && <OfferPanel offer={offer} kind={offer.kind} busy={busy}
+      <RescueCard listing={{ ...selected, allergens: JSON.parse(selected.allergens_json ?? '[]') }} now={now} dataSaver={dataSaver} photoId={photoId} />
+      <StatusGuidance actor={actor} listing={selected} handover={log?.handover} />
+      {offer && <OfferPanel offer={offer} kind={offer.kind} busy={busy} now={now}
         onAccept={() => perform(() => api(`/offers/${offer.id}/accept`, { method: 'POST' }), 'Offer accepted.')}
         onDecline={() => perform(() => api(`/offers/${offer.id}/decline`, { method: 'POST' }), 'Offer skipped. The next eligible match is being checked.')} />}
       {!offer && actor === 'anchor' && selected.status === 'in_transit' && <ReceiptForm listing={selected} busy={busy}
@@ -358,8 +409,9 @@ export default function App() {
       {!offer && actor === 'volunteer' && selected.status === 'pickup_pending' && <Button disabled={busy} onClick={() => perform(() => api(`/listings/${selected.id}/pickup/volunteer`, { method: 'POST' }), 'Your pickup confirmation was recorded.')}>Confirm I collected the trays</Button>}
       {!offer && actor === 'donor' && selected.status === 'pickup_pending' && <Button disabled={busy} onClick={() => perform(() => api(`/listings/${selected.id}/pickup/donor`, { method: 'POST' }), 'Kitchen handover confirmation was recorded.')}>Confirm I handed over the trays</Button>}
       {actor === 'coordinator' && ['eligible', 'volunteer_offered'].includes(selected.status) && <Button kind="secondary" disabled={busy} onClick={() => perform(() => api(`/listings/${selected.id}/match`, { method: 'POST' }), 'Matching checked again.')}>Retry safe matching</Button>}
-      {actor === 'volunteer' && ['pickup_pending', 'in_transit'].includes(selected.status) && <Button kind="danger" disabled={busy} onClick={() => perform(() => api(`/listings/${selected.id}/stop`, { method: 'POST', body: { reason: 'Volunteer reported a safety concern in the demo' } }), 'Rescue stopped for review.')}>Stop safely</Button>}
-      <section className="card status-card"><div className="status-card__heading"><Icon name="shield" size={22} /><h2>Where we are now</h2></div><Progress status={selected.status} />
+      {actor === 'volunteer' && ['pickup_pending', 'in_transit'].includes(selected.status) && <StopPanel busy={busy}
+        onStop={(reason) => perform(() => api(`/listings/${selected.id}/stop`, { method: 'POST', body: { reason } }), 'Rescue stopped for review.')} />}
+      <section className="card status-card"><div className="status-card__heading"><Icon name="shield" size={22} /><h2>Where we are now</h2></div><Progress status={selected.status} events={log?.events} />
         {actor === 'donor' && selected.status === 'anchor_offered' && roleAction('anchor', 'See Sarana’s offer')}
         {actor === 'anchor' && selected.status === 'volunteer_offered' && roleAction('volunteer', 'See Sachini’s offer')}
         {actor === 'volunteer' && selected.status === 'pickup_pending' && roleAction('donor', 'Confirm as donor too')}
@@ -368,7 +420,7 @@ export default function App() {
         {actor === 'volunteer' && selected.status === 'in_transit' && roleAction('anchor', 'Record Sarana’s receipt')}
         {selected.status === 'closed' && <Button kind="secondary" onClick={() => setScreen('log')}>Open completed Safety Log</Button>}
       </section>
-      {actor === 'donor' && <Button kind="quiet" onClick={() => { setShowForm(true); setNotice(''); }}>Start another fictional rescue</Button>}
+      {actor === 'donor' && <Button kind="quiet" onClick={() => { setEditingDraftId(null); setUploadedPhotoForDraft(null); setShowForm(true); setNotice(''); }}>Start another fictional rescue</Button>}
       {actor === 'coordinator' && listings.length > 1 && <section className="card other-listings"><h2>Recent rescues</h2>{listings.slice(0, 8).map((item) => <button key={item.id} onClick={() => { setListingId(item.id); localStorage.setItem('warmly-demo-listing', item.id); api(`/listings/${item.id}/log`).then(setLog); }}><strong>{item.title}</strong><span>{item.status.replaceAll('_', ' ')}</span></button>)}</section>}
     </div>;
   }

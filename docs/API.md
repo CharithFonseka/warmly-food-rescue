@@ -28,6 +28,7 @@ Base path: `/api`. JSON requests require `Content-Type: application/json`. Signe
 | POST | `/listings/:id/publish` | Creating donor | Safety evaluation and anchor offer |
 | POST | `/listings/:id/match` | Admin or coordinator | Retry an unoffered eligible batch |
 | POST | `/listings/:id/photos` | Creating donor | Add private JPEG, PNG, or WebP to draft |
+| GET | `/listings/:id/photos` | Participant | List private photos on a visible batch |
 | GET | `/photos/:id` | Participant | Read a private photo |
 | GET | `/offers` | Anchor or volunteer | Own pending offers |
 | POST | `/offers/:id/accept` | Offer recipient | Accept if valid |

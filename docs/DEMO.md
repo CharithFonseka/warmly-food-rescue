@@ -30,13 +30,15 @@ If Windows Application Control blocks Cloudflare's `workerd.exe`, use `dev:demo`
 5. Switch to **Mrs. Perera · anchor**. Select **Serve now** or **Chill for breakfast**, confirm the quantity and relevant checks, then record receipt.
 6. Open **Safety Log** to see persisted server events and handover times. Use the browser's print dialog to save a PDF if needed.
 
+To demonstrate a safety block, mark a new draft as previously served and submit it. Warmly keeps that batch as a draft, explains why publication was blocked, and lets the donor correct and retry it. To demonstrate an incident, choose **Stop safely** in Sachini's view and record a reason. The progress display then shows **Stopped for review** instead of a completed rescue.
+
 The role switcher is a demo-only sign-in shortcut. It is enabled only when `APP_MODE=demo`. The demo API seeds fictional profiles and route estimates on first use. Creating another rescue gives a new batch reference and preserves earlier logs. The coordinator view can inspect recent rescues and retry safe matching when no offer is pending.
 
 ## What is simulated
 
-- The pictured food, names, organizations, and route estimates are fictional.
+- The pictured food, names, organizations, and route estimates are fictional. An optional donor photo replaces the sample food image for participants in that rescue.
 - SMS replies, maps, photo recognition, and offline synchronization are not implemented in this demo.
 - One local database is shared by browser sessions on the same machine. An externally hosted evaluator demo needs isolation before public use.
 - The Safety Log records actions submitted to the API; it is not a certificate of food safety.
 
-The web build is checked with `npm run build:web`; backend tests run with `npm test`.
+Run `npm run check`, `npm test`, and `npm run build:web` to validate the demo. The web tests drive the real Worker API with an in-memory SQL database, so they verify the role transitions without local network access.

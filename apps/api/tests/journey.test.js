@@ -188,3 +188,19 @@ test('donor can correct a blocked draft and publish without duplicating its batc
   assert.equal(DB.sqlite.prepare('SELECT COUNT(*) AS total FROM audit_events WHERE type = ?').get('listing.updated').total, 1);
   DB.sqlite.close();
 });
+
+test('photo metadata stays visible only to rescue participants', async () => {
+  const { DB, tokens, env } = await setup();
+  const created = await call(worker, env, 'POST', '/api/listings', tokens.donor, listingBody());
+  assert.equal(created.status, 201);
+  const listingId = created.body.listingId;
+  DB.sqlite.prepare(`
+    INSERT INTO photos (id, listing_id, object_key, mime_type, size_bytes, uploaded_by, created_at)
+    VALUES (?, ?, ?, 'image/png', 256, 'donor', ?)
+  `).run('demo-photo', listingId, `${listingId}/demo-photo`, past(1));
+  const donor = await call(worker, env, 'GET', `/api/listings/${listingId}/photos`, tokens.donor);
+  assert.equal(donor.body.photos[0].id, 'demo-photo');
+  const outsider = await call(worker, env, 'GET', `/api/listings/${listingId}/photos`, tokens.outsider);
+  assert.equal(outsider.status, 403);
+  DB.sqlite.close();
+});

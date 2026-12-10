@@ -367,6 +367,15 @@ async function handle(request, env) {
     const handover = await first(env.DB, 'SELECT * FROM handovers WHERE listing_id = ?', params.id);
     return json({ listingId: params.id, policyId: listing.policy_id, status: listing.status, events: events.map(e => ({ ...e, data: JSON.parse(e.data_json), data_json: undefined })), handover });
   }
+  if ((params = matchPath(path, '/api/listings/:id/photos')) && method === 'GET') {
+    requireRole(user, ['admin', 'coordinator', 'donor', 'donor_manager', 'anchor', 'anchor_manager', 'volunteer']);
+    const listing = await getListing(env.DB, params.id);
+    if (!(await visibleListing(env.DB, user, listing))) throw new ApiError(403, 'FORBIDDEN', 'Photos are not visible to you.');
+    const photos = await all(env.DB,
+      'SELECT id, mime_type, size_bytes, created_at FROM photos WHERE listing_id = ? ORDER BY created_at DESC LIMIT 10',
+      listing.id);
+    return json({ photos });
+  }
   if ((params = matchPath(path, '/api/listings/:id/photos')) && method === 'POST') {
     requireRole(user, ['donor', 'donor_manager']);
     const listing = await getListing(env.DB, params.id);

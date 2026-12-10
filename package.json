@@ -7,7 +7,7 @@
     "packages/*"
   ],
   "scripts": {
-    "test": "npm run test -w @warmly/api",
+    "test": "npm run test -w @warmly/api && npm run test -w @warmly/web",
     "check": "npm run check -w @warmly/api",
     "dev:api": "npm run dev -w @warmly/api",
     "dev:demo": "npm run demo -w @warmly/api",

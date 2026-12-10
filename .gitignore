@@ -8,5 +8,6 @@ node_modules/
 !.env.example
 dist/
 coverage/
+.vite-cache/
 apps/api/.data/
 *.log

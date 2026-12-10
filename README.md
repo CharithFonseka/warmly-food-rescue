@@ -60,6 +60,7 @@ See [setup](docs/SETUP.md), [API routes](docs/API.md), and the [SRS](docs/SRS.md
 ```sh
 npm run check
 npm test
+npm run build:web
 ```
 
-The tests use Node 24's built-in SQLite implementation. They do not need a running Cloudflare account or external credentials.
+The API tests use Node 24's built-in SQLite implementation. The web tests drive the donor, anchor, volunteer, and receipt screens against that API, and cover blocked draft recovery and a safe stop. They do not need a running Cloudflare account or external credentials.

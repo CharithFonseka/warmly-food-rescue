@@ -1,12 +1,13 @@
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { hashToken } from '../src/auth.js';
 
-export function createTestDb() {
+export function createTestDb(migrationDirectory = fileURLToPath(new URL('../migrations/', import.meta.url))) {
   const sqlite = new DatabaseSync(':memory:');
   for (const file of ['0001_init.sql', '0002_demo_policy.sql', '0003_anchor_reservations.sql']) {
-    const migration = readFileSync(fileURLToPath(new URL(`../migrations/${file}`, import.meta.url)), 'utf8');
+    const migration = readFileSync(join(migrationDirectory, file), 'utf8');
     sqlite.exec(migration);
   }
   return {
