@@ -38,6 +38,28 @@ function defaultDraft() {
   };
 }
 
+function draftFromListing(listing) {
+  if (!listing) return defaultDraft();
+  const date = new Date(listing.off_heat_at);
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return {
+    batchReference: listing.batch_reference,
+    title: listing.title,
+    menuSource: listing.menu_source ?? '',
+    portions: listing.portions,
+    estimatedKg: listing.estimated_kg,
+    offHeatAt: local.toISOString().slice(0, 16),
+    heldMode: listing.held_mode,
+    measuredC: listing.measured_c ?? '',
+    previouslyServed: Boolean(listing.previously_served),
+    allergens: JSON.parse(listing.allergens_json ?? '[]'),
+    dietary: JSON.parse(listing.dietary_json ?? '[]'),
+    dietarySource: listing.dietary_source ?? '',
+    pickupZone: listing.pickup_zone,
+    pickupNote: listing.pickup_note ?? ''
+  };
+}
+
 function remaining(deadline, now) {
   if (!deadline) return 'Window starts after checks';
   const minutes = Math.max(0, Math.floor((new Date(deadline).getTime() - now) / 60_000));
@@ -106,8 +128,8 @@ function RoleWelcome({ actors, onSwitch, busy }) {
   </div>;
 }
 
-function DonorForm({ busy, onSubmit, onCancel, dataSaver }) {
-  const [draft, setDraft] = useState(defaultDraft);
+function DonorForm({ busy, onSubmit, onCancel, dataSaver, existingDraft }) {
+  const [draft, setDraft] = useState(() => draftFromListing(existingDraft));
   const [confirmed, setConfirmed] = useState(false);
   const [photo, setPhoto] = useState(null);
   const change = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
@@ -122,7 +144,7 @@ function DonorForm({ busy, onSubmit, onCancel, dataSaver }) {
   };
   return <form onSubmit={submit} className="form-stack">
     <div className="step-line"><span className="step-line__active" /><span className="step-line__active" /><span /></div>
-    <p className="caption">Kitchen draft · confirm every field before listing</p>
+    <p className="caption">{existingDraft ? 'Saved draft · correct the details and retry' : 'Kitchen draft · confirm every field before listing'}</p>
     <FoodHero dataSaver={dataSaver} />
     <section className="card form-card">
       <label>What is in the trays?<input value={draft.title} maxLength={150} onChange={(e) => change('title', e.target.value)} required /></label>
@@ -152,7 +174,7 @@ function DonorForm({ busy, onSubmit, onCancel, dataSaver }) {
       <label>Pickup note<input value={draft.pickupNote} onChange={(e) => change('pickupNote', e.target.value)} /></label>
       <label className="check-row"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> I checked the food, menu, portions, and handling details.</label>
     </section>
-    <Button type="submit" disabled={busy || !confirmed}>{busy ? 'Checking…' : 'Start the safe window'}</Button>
+    <Button type="submit" disabled={busy || !confirmed}>{busy ? 'Checking…' : existingDraft ? 'Save corrections and retry' : 'Start the safe window'}</Button>
     {onCancel && <Button kind="quiet" onClick={onCancel}>Back to rescue</Button>}
   </form>;
 }
@@ -237,7 +259,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [dataSaver, setDataSaver] = useState(false);
+  const [dataSaver, setDataSaver] = useState(() => localStorage.getItem('warmly-data-saver') === 'on');
   const [now, setNow] = useState(Date.now());
 
   const loadData = useCallback(async (actorKey) => {
@@ -278,6 +300,8 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => { localStorage.setItem('warmly-data-saver', dataSaver ? 'on' : 'off'); }, [dataSaver]);
+
   const selected = listings.find((item) => item.id === listingId) ?? null;
   const offer = offers.find((item) => item.listing_id === selected?.id) ?? offers[0] ?? null;
 
@@ -297,7 +321,10 @@ export default function App() {
 
   async function createRescue(draft, photo) {
     await perform(async () => {
-      const created = await api('/listings', { method: 'POST', body: draft });
+      const currentDraftId = selected?.status === 'draft' && !showForm ? selected.id : null;
+      const created = currentDraftId
+        ? await api(`/listings/${currentDraftId}`, { method: 'PATCH', body: draft })
+        : await api('/listings', { method: 'POST', body: draft });
       localStorage.setItem('warmly-demo-listing', created.listingId);
       if (photo) {
         const upload = await fetch(`/api/listings/${created.listingId}/photos`, { method: 'POST', credentials: 'include',
@@ -306,7 +333,7 @@ export default function App() {
       }
       await api(`/listings/${created.listingId}/publish`, { method: 'POST' });
       setShowForm(false);
-    }, 'Safety checks passed. The offer has been sent to Sarana.');
+    }, 'Safety checks passed. Matching has started.');
   }
 
   function roleAction(key, label) { return <Button kind="secondary" disabled={busy} onClick={() => switchActor(key)}>{label} →</Button>; }
@@ -314,7 +341,8 @@ export default function App() {
   function journey() {
     if (actor === 'donor' && (showForm || !selected || selected.status === 'draft')) {
       return <DonorForm key={showForm ? 'new' : selected?.id ?? 'initial'} busy={busy} onSubmit={createRescue} dataSaver={dataSaver}
-        onCancel={selected && selected.status !== 'draft' ? () => setShowForm(false) : null} />;
+        existingDraft={!showForm && selected?.status === 'draft' ? selected : null}
+        onCancel={showForm ? () => setShowForm(false) : null} />;
     }
     if (!selected) return <div className="empty-state"><h2>No rescue yet</h2><p>Start as Dilan to create a fictional kitchen listing.</p>{roleAction('donor', 'Continue as donor')}</div>;
     return <div className="journey">

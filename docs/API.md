@@ -24,6 +24,7 @@ Base path: `/api`. JSON requests require `Content-Type: application/json`. Signe
 | POST | `/listings` | Donor | Create a draft batch |
 | GET | `/listings` | Signed in | List visible batches |
 | GET | `/listings/:id` | Participant | Batch detail |
+| PATCH | `/listings/:id` | Creating donor | Correct a draft after a blocked publication |
 | POST | `/listings/:id/publish` | Creating donor | Safety evaluation and anchor offer |
 | POST | `/listings/:id/match` | Admin or coordinator | Retry an unoffered eligible batch |
 | POST | `/listings/:id/photos` | Creating donor | Add private JPEG, PNG, or WebP to draft |

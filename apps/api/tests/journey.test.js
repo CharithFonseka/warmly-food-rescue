@@ -165,3 +165,26 @@ test('donor must attest and cannot list the same batch twice', async () => {
   assert.equal(missingAttestation.body.error.code, 'ATTESTATION_REQUIRED');
   DB.sqlite.close();
 });
+
+test('donor can correct a blocked draft and publish without duplicating its batch', async () => {
+  const { DB, tokens, env } = await setup();
+  const body = listingBody(past(150), 'ambient');
+  const created = await call(worker, env, 'POST', '/api/listings', tokens.donor, body);
+  assert.equal(created.status, 201);
+  const listingId = created.body.listingId;
+  const blocked = await call(worker, env, 'POST', `/api/listings/${listingId}/publish`, tokens.donor);
+  assert.equal(blocked.body.error.code, 'WINDOW_CLOSED');
+  const outsider = await call(worker, env, 'PATCH', `/api/listings/${listingId}`, tokens.outsider, {
+    ...body, offHeatAt: past(5), heldMode: 'hot', measuredC: 65
+  });
+  assert.equal(outsider.status, 403);
+  const corrected = await call(worker, env, 'PATCH', `/api/listings/${listingId}`, tokens.donor, {
+    ...body, offHeatAt: past(5), heldMode: 'hot', measuredC: 65
+  });
+  assert.equal(corrected.status, 200, JSON.stringify(corrected.body));
+  const published = await call(worker, env, 'POST', `/api/listings/${listingId}/publish`, tokens.donor);
+  assert.equal(published.body.status, 'anchor_offered');
+  assert.equal(DB.sqlite.prepare('SELECT COUNT(*) AS total FROM listings').get().total, 1);
+  assert.equal(DB.sqlite.prepare('SELECT COUNT(*) AS total FROM audit_events WHERE type = ?').get('listing.updated').total, 1);
+  DB.sqlite.close();
+});

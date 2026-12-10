@@ -296,6 +296,43 @@ async function handle(request, env) {
     if (!(await visibleListing(env.DB, user, listing))) throw new ApiError(403, 'FORBIDDEN', 'Listing is not visible to you.');
     return json({ listing: { ...listing, allergens: parseArray(listing.allergens_json), dietary: parseArray(listing.dietary_json), allergens_json: undefined, dietary_json: undefined } });
   }
+  if ((params = matchPath(path, '/api/listings/:id')) && method === 'PATCH') {
+    requireRole(user, ['donor', 'donor_manager']);
+    const listing = await getListing(env.DB, params.id);
+    if (listing.created_by !== user.id || listing.status !== 'draft') {
+      throw new ApiError(403, 'FORBIDDEN', 'Only the creating donor may edit a draft.');
+    }
+    const body = await readJson(request);
+    if (!['ambient', 'hot', 'chilled'].includes(body.heldMode)) {
+      throw new ApiError(400, 'INVALID_HOLDING', 'Choose ambient, hot, or chilled holding.');
+    }
+    if (typeof body.previouslyServed !== 'boolean') {
+      throw new ApiError(400, 'ATTESTATION_REQUIRED', 'Confirm whether the food was previously served.');
+    }
+    if (!Number.isInteger(body.portions) || body.portions < 1) {
+      throw new ApiError(400, 'INVALID_PORTIONS', 'Portions must be a positive whole number.');
+    }
+    if (body.measuredC !== null && body.measuredC !== undefined &&
+        (!Number.isFinite(Number(body.measuredC)) || Number(body.measuredC) < -30 || Number(body.measuredC) > 150)) {
+      throw new ApiError(400, 'INVALID_TEMPERATURE', 'Measured temperature is invalid.');
+    }
+    const changed = await run(env.DB, `
+      UPDATE listings SET title = ?, menu_source = ?, portions = ?, estimated_kg = ?, off_heat_at = ?,
+        held_mode = ?, measured_c = ?, previously_served = ?, allergens_json = ?, dietary_json = ?,
+        dietary_source = ?, pickup_note = ?, updated_at = ?, version = version + 1
+      WHERE id = ? AND status = 'draft' AND created_by = ?
+    `, requiredString(body.title, 'title', 150), requiredString(body.menuSource, 'menuSource', 250),
+    body.portions, positiveNumber(body.estimatedKg, 'estimatedKg'), isoDate(body.offHeatAt, 'offHeatAt'),
+    body.heldMode, body.measuredC ?? null, body.previouslyServed ? 1 : 0,
+    JSON.stringify(stringArray(body.allergens ?? [], 'allergens')),
+    JSON.stringify(stringArray(body.dietary ?? [], 'dietary')),
+    requiredString(body.dietarySource, 'dietarySource', 250),
+    body.pickupNote ? requiredString(body.pickupNote, 'pickupNote', 250) : null,
+    nowIso(), listing.id, user.id);
+    if (changed.meta?.changes !== 1) throw new ApiError(409, 'STATE_CHANGED', 'Draft changed. Refresh and retry.');
+    await audit(env.DB, { listingId: listing.id, actorId: user.id, type: 'listing.updated', data: { version: listing.version + 1 } });
+    return json({ listingId: listing.id, status: 'draft' });
+  }
   if ((params = matchPath(path, '/api/listings/:id/publish')) && method === 'POST') {
     requireRole(user, ['donor', 'donor_manager']);
     return json(await publishListing(env.DB, params.id, user, env.APP_MODE ?? 'demo'));
